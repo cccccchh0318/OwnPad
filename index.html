@@ -1,0 +1,1834 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>时间显示修复示例</title>
+  <style>
+    :root {
+      --bg: #1e293b;        /* 背景色 */
+      --accent: #0ea5e9;    /* 点缀色 */
+      --text: #ffffff;      /* 文字颜色，确保与背景有对比 */
+    }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: var(--text);
+    }
+
+    .page {
+      position: relative;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    /* 背景样式 */
+    .background {
+      position: absolute;
+      inset: 0;
+      /* 默认渐变背景，可被图片背景覆盖 */
+      background: radial-gradient(1200px 600px at 70% 30%, rgba(14,165,233,0.35), transparent 50%),
+                  radial-gradient(900px 500px at 20% 70%, rgba(99,102,241,0.25), transparent 55%),
+                  var(--bg);
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      z-index: 1;
+    }
+
+    /* 时间显示组件，确保不与背景“合并”导致看不清 */
+    .time-wrap {
+      position: absolute;
+      top: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10; /* 保证在背景之上 */
+    }
+
+    .date-wrap {
+      position: absolute;
+      top: 24px;
+      left: 24px;
+      z-index: 10;
+    }
+
+    .date {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background-color: rgba(0,0,0,0.45);
+      color: var(--text);
+      text-shadow: 0 1px 2px rgba(0,0,0,0.6);
+      mix-blend-mode: normal;
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+    }
+
+    /* 倒数日面板 */
+    .countdown-panel {
+      position: absolute;
+      top: 80px;
+      left: 24px;
+      z-index: 10;
+      width: min(340px, 34vw);
+      background-color: rgba(255,255,255,0.08);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 12px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+      padding: 12px;
+      color: var(--text);
+    }
+    .countdown-panel h2 {
+      margin: 0 0 8px;
+      font-size: 18px;
+      font-weight: 600;
+      color: #fff;
+    }
+    .cd-form {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .cd-form input[type="text"], .cd-form input[type="date"], .cd-form select {
+      flex: 1;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.2);
+      background: rgba(0,0,0,0.35);
+      color: #fff;
+      outline: none;
+    }
+    .cd-form select {
+      min-width: 80px;
+    }
+    .cd-toolbar select {
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(255,255,255,0.2);
+      background: rgba(0,0,0,0.35);
+      color: #fff;
+      outline: none;
+    }
+    .cd-form button {
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.2);
+      background: rgba(14,165,233,0.8);
+      color: #fff;
+      cursor: pointer;
+    }
+    .cd-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 260px;
+      overflow: auto;
+    }
+    .cd-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 8px;
+      background: rgba(0,0,0,0.25);
+    }
+    .cd-item .title {
+      flex: 1;
+      color: #fff;
+      word-break: break-word;
+    }
+    .cd-item .days {
+      white-space: nowrap;
+      color: #93c5fd;
+      font-weight: 600;
+    }
+    .cd-item .edit {
+      background: rgba(14,165,233,0.6);
+      border: 1px solid rgba(255,255,255,0.2);
+      color: #fff;
+      border-radius: 6px;
+      padding: 4px 8px;
+      cursor: pointer;
+      margin-left: 8px;
+    }
+    .cd-item .remove {
+      margin-left: 8px;
+      background: transparent;
+      border: 1px solid rgba(255,255,255,0.2);
+      color: #fff;
+      border-radius: 6px;
+      padding: 4px 8px;
+      cursor: pointer;
+    }
+    .cd-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .cd-toolbar .toggle {
+       display: inline-flex;
+       align-items: center;
+       gap: 6px;
+       font-size: 14px;
+       color: rgba(255,255,255,0.9);
+       user-select: none;
+     }
+
+     /* 番茄钟面板 */
+     .pomodoro-panel {
+       position: absolute;
+       top: 80px;
+       right: 24px;
+       z-index: 10;
+       width: min(340px, 34vw);
+       background-color: rgba(255,255,255,0.08);
+       backdrop-filter: blur(4px);
+       -webkit-backdrop-filter: blur(4px);
+       border: 1px solid rgba(255,255,255,0.15);
+       border-radius: 12px;
+       box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+       padding: 12px;
+       color: var(--text);
+     }
+     .pomodoro-panel h2 {
+       margin: 0 0 8px;
+       font-size: 18px;
+       font-weight: 600;
+       color: #fff;
+     }
+     .pomodoro .controls {
+       display: grid;
+       grid-template-columns: 1fr auto auto auto;
+       gap: 8px;
+       margin-bottom: 10px;
+     }
+     .pomodoro .controls input[type="number"] {
+       width: 100%;
+       padding: 8px 10px;
+       border-radius: 8px;
+       border: 1px solid rgba(255,255,255,0.2);
+       background: rgba(0,0,0,0.35);
+       color: #fff;
+       outline: none;
+     }
+     .pomodoro .controls button {
+       padding: 8px 12px;
+       border-radius: 8px;
+       border: 1px solid rgba(255,255,255,0.2);
+       background: rgba(14,165,233,0.8);
+       color: #fff;
+       cursor: pointer;
+     }
+     .pomodoro .stats {
+       display: flex;
+       align-items: center;
+       justify-content: space-between;
+       margin: 8px 0 12px;
+       font-size: 14px;
+       color: rgba(255,255,255,0.9);
+     }
+
+     /* 番茄图标与填充 */
+     .tomato {
+       position: relative;
+       width: 140px;
+       height: 140px;
+       margin: 0 auto;
+       border-radius: 50%;
+       background: rgba(255,255,255,0.06);
+       border: 1px solid rgba(255,255,255,0.18);
+       overflow: hidden; /* 让填充被圆形裁剪 */
+       box-shadow: inset 0 0 20px rgba(0,0,0,0.25);
+     }
+     .tomato::before { /* 绿色叶柄 */
+       content: "";
+       position: absolute;
+       top: -6px;
+       left: 50%;
+       transform: translateX(-50%);
+       width: 40px;
+       height: 18px;
+       background: linear-gradient(#22c55e, #16a34a);
+       border-radius: 0 0 12px 12px;
+       box-shadow: 0 4px 10px rgba(0,0,0,0.25);
+     }
+     .tomato .fill {
+       position: absolute;
+       bottom: 0;
+       left: 0;
+       right: 0;
+       height: 0%; /* 动态设置：从下到上填充 */
+       background: linear-gradient(180deg, #ef4444 0%, #dc2626 60%, #991b1b 100%);
+       transition: height 0.3s ease;
+     }
+     .pomodoro .percent-label {
+       text-align: center;
+       margin-top: 8px;
+       font-size: 14px;
+       color: rgba(255,255,255,0.95);
+     }
+
+     .pomodoro .counter {
+       display: flex;
+       align-items: center;
+       justify-content: space-between;
+       margin-top: 10px;
+       font-size: 14px;
+     }
+     .pomodoro .counter .inc-btn {
+        padding: 6px 10px;
+        border-radius: 8px;
+        border: 1px solid rgba(255,255,255,0.2);
+        background: rgba(234,88,12,0.85);
+        color: #fff;
+        cursor: pointer;
+      }
+
+      .pomodoro .daily {
+        margin-top: 8px;
+        font-size: 14px;
+        color: rgba(255,255,255,0.95);
+      }
+      .pomodoro .chart {
+        margin-top: 8px;
+        background: rgba(255,255,255,0.06);
+        border: 1px solid rgba(255,255,255,0.18);
+        border-radius: 8px;
+        padding: 8px;
+      }
+      .pomodoro .chart .chart-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 6px;
+      }
+      .pomodoro .chart .chart-toolbar button {
+         padding: 6px 10px;
+         border-radius: 6px;
+         border: 1px solid rgba(255,255,255,0.2);
+         background: rgba(14,165,233,0.7);
+         color: #fff;
+         cursor: pointer;
+       }
+       .pomodoro .chart .chart-toolbar span {
+         color: rgba(255,255,255,0.9);
+         font-size: 12px;
+       }
+       .pomodoro .chart .chart-toolbar .chart-actions {
+         display: flex;
+         align-items: center;
+         gap: 6px;
+       }
+       .pomodoro .chart canvas {
+         width: 100%; /* 以容器宽度为准，JS中按DPR重设像素大小 */
+         height: auto;
+         display: block;
+       }
+
+       /* 响应式：小屏幕下栈式布局，避免绝对定位溢出 */
+       @media (max-width: 768px) {
+         .pomodoro-panel {
+           position: static;
+           top: auto; right: auto;
+           width: auto;
+           margin: 12px;
+         }
+         .countdown-panel {
+           position: static;
+           width: auto;
+           margin: 12px;
+         }
+         .notepad-wrap {
+           position: static;
+           left: auto; bottom: auto; transform: none;
+           width: auto;
+           margin: 12px;
+         }
+       }
+  
+      .notepad-wrap {
+      position: absolute;
+      left: 50%;
+      bottom: 32px;
+      transform: translateX(-50%);
+      z-index: 2;
+      width: min(720px, calc(100vw - 48px));
+    }
+
+    .notepad {
+      background-color: rgba(255,255,255,0.08);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 12px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+      padding: 12px;
+      color: var(--text);
+    }
+    .notepad h2 {
+      margin: 0 0 8px;
+      font-size: 18px;
+      font-weight: 600;
+      color: #fff;
+    }
+    .notepad textarea {
+      width: 100%;
+      height: 140px;
+      resize: vertical;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.2);
+      background: rgba(0,0,0,0.35);
+      color: #fff;
+      outline: none;
+      margin-bottom: 10px;
+    }
+
+    .todo-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 240px;
+      overflow: auto;
+    }
+
+    .todo-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 8px;
+      background: rgba(0,0,0,0.25);
+    }
+    .todo-item .text {
+      flex: 1;
+      color: #fff;
+      word-break: break-word;
+      white-space: pre-wrap;
+    }
+    .todo-item.done { display: none; }
+
+    .time {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 18px;
+      border-radius: 10px;
+      /* 半透明底色提高可读性，不会与背景颜色混合消失 */
+      background-color: rgba(0,0,0,0.45);
+      color: var(--text);
+      /* 让文字在复杂背景上更清晰 */
+      text-shadow: 0 1px 2px rgba(0,0,0,0.6);
+      /* 禁止与背景进行混合模式，避免“重合”变暗或消失 */
+      mix-blend-mode: normal;
+      /* 轻微毛玻璃效果，进一步提升对比度（支持的浏览器会生效） */
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+    }
+
+    .time #now {
+      font-size: 36px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+
+    .time .icon {
+      width: 18px;
+      height: 18px;
+      border: 2px solid var(--accent);
+      border-radius: 50%;
+      position: relative;
+    }
+    .time .icon::before {
+      content: "";
+      position: absolute;
+      width: 2px;
+      height: 6px;
+      background: var(--accent);
+      top: 2px;
+      left: 8px;
+      border-radius: 1px;
+      transform-origin: bottom;
+    }
+    .time .icon::after {
+      content: "";
+      position: absolute;
+      width: 2px;
+      height: 5px;
+      background: var(--accent);
+      top: 6px;
+      left: 8px;
+      border-radius: 1px;
+      transform-origin: bottom;
+      transform: rotate(45deg);
+    }
+
+    .content {
+      position: relative;
+      z-index: 2;
+      text-align: center;
+      padding: 24px;
+      max-width: 720px;
+    }
+    .content h1 {
+      margin: 0 0 12px;
+      font-size: 28px;
+      font-weight: 700;
+    }
+    .content p {
+      margin: 0;
+      font-size: 16px;
+      line-height: 1.7;
+      color: rgba(255,255,255,0.9);
+    }
+
+    /* 高对比度模式兼容，保证依然可读 */
+    @media (prefers-contrast: more) {
+      .time {
+        background-color: #000; /* 更强底色 */
+        color: #fff;
+        text-shadow: none;
+        box-shadow: none;
+      }
+    }
+
+    /* 模态框样式 */
+    .modal {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.7);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+    }
+    .modal.show {
+      display: flex;
+    }
+    .modal-content {
+      background: rgba(30, 41, 59, 0.95);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 12px;
+      padding: 20px;
+      width: min(400px, 90vw);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+    }
+    .modal h3 {
+      margin: 0 0 16px;
+      color: #fff;
+      font-size: 18px;
+    }
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+      margin-top: 16px;
+    }
+    .modal-actions button {
+      padding: 8px 16px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #fff;
+      cursor: pointer;
+    }
+    .modal-actions button:first-child {
+      background: rgba(14, 165, 233, 0.8);
+    }
+    /* Outlook日历事件样式 */
+    .outlook-events {
+      position: fixed;
+      bottom: 20px;
+      left: 20px;
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 12px;
+      padding: 16px;
+      width: 300px;
+      max-height: 400px;
+      overflow-y: auto;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+      z-index: 100;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+    .outlook-events h3 {
+      margin: 0 0 12px 0;
+      color: #fff;
+      font-size: 16px;
+      font-weight: 600;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      padding-bottom: 8px;
+    }
+    .events-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .event-item {
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 8px;
+      padding: 12px;
+      border-left: 3px solid #3b82f6;
+    }
+    .event-time {
+      color: #3b82f6;
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .event-title {
+      color: #fff;
+      font-size: 14px;
+      line-height: 1.4;
+      margin-bottom: 4px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .event-location {
+      color: rgba(255, 255, 255, 0.7);
+      font-size: 12px;
+    }
+    .no-events {
+      color: rgba(255, 255, 255, 0.5);
+      text-align: center;
+      padding: 20px 0;
+      font-size: 14px;
+    }
+    .outlook-events.loading .events-list {
+      display: none;
+    }
+    .outlook-events.loading .no-events {
+      color: rgba(255, 255, 255, 0.7);
+    }
+    .outlook-events.has-events .no-events {
+      display: none;
+    }
+    .outlook-events::-webkit-scrollbar {
+      width: 6px;
+    }
+    .outlook-events::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 3px;
+    }
+    .outlook-events::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 3px;
+    }
+    .outlook-events::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.3);
+    }
+    
+    /* 响应式调整 */
+    @media (max-width: 768px) {
+      .outlook-events {
+        position: static;
+        width: 100%;
+        margin-top: 20px;
+        max-height: 300px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="background" aria-hidden="true"></div>
+
+    <div class="time-wrap">
+      <div class="time" aria-live="polite">
+        <span class="icon" aria-hidden="true"></span>
+        <span id="now">--:--:--</span>
+      </div>
+    </div>
+
+    <div class="date-wrap">
+      <div class="date" aria-live="polite">
+        <span id="now-date">--</span>
+      </div>
+    </div>
+
+    <aside class="countdown-panel" aria-label="倒数日">
+      <h2>倒数日</h2>
+      <div class="cd-form">
+        <input id="cd-title" type="text" placeholder="事件标题" />
+        <input id="cd-date" type="date" />
+        <select id="cd-category">
+          <option value="默认">默认</option>
+          <option value="工作">工作</option>
+          <option value="学习">学习</option>
+          <option value="生活">生活</option>
+          <option value="其他">其他</option>
+        </select>
+        <button id="cd-add">添加</button>
+      </div>
+      <div class="cd-toolbar">
+        <label class="toggle">
+          <input id="cd-only-upcoming" type="checkbox" />
+          只显示未到期
+        </label>
+        <select id="cd-category-filter">
+          <option value="">显示所有分类</option>
+          <option value="默认">默认</option>
+          <option value="工作">工作</option>
+          <option value="学习">学习</option>
+          <option value="生活">生活</option>
+          <option value="其他">其他</option>
+        </select>
+      </div>
+      <div class="cd-list" id="cd-list" aria-live="polite"></div>
+    </aside>
+
+    <!-- 编辑倒数日模态框 -->
+    <div id="edit-modal" class="modal">
+      <div class="modal-content">
+        <h3>编辑倒数日</h3>
+        <div class="cd-form">
+          <input id="edit-title" type="text" placeholder="事件标题" />
+          <input id="edit-date" type="date" />
+          <select id="edit-category">
+            <option value="默认">默认</option>
+            <option value="工作">工作</option>
+            <option value="学习">学习</option>
+            <option value="生活">生活</option>
+            <option value="其他">其他</option>
+          </select>
+        </div>
+        <div class="modal-actions">
+          <button id="edit-save">保存</button>
+          <button id="edit-cancel">取消</button>
+        </div>
+      </div>
+    </div>
+
+    <aside class="pomodoro-panel" aria-label="番茄钟">
+      <h2>番茄钟</h2>
+      <div class="pomodoro">
+        <div class="controls">
+          <input id="pom-minutes" type="number" min="1" max="180" step="1" placeholder="分钟" />
+          <button id="pom-start">开始</button>
+          <button id="pom-pause">暂停</button>
+          <button id="pom-reset">重置</button>
+        </div>
+        <div class="stats">
+          <span id="pom-remaining">剩余 00:00</span>
+          <span id="pom-percent">剩余 100%</span>
+        </div>
+        <div class="tomato" aria-hidden="false">
+          <div class="fill" id="pom-fill"></div>
+        </div>
+        <div class="percent-label" id="pom-label">从下到上填充，计满为完成</div>
+        <div class="counter">
+          <span>已完成：<strong id="pom-count">0</strong></span>
+          <button class="inc-btn" id="pom-inc">+1</button>
+        </div>
+        <div class="daily">
+          <span>今日总时长：<strong id="pom-day-minutes">0</strong> 分钟</span>
+        </div>
+        <div class="chart">
+          <div class="chart-toolbar">
+            <button id="pom-chart-prev">上一周</button>
+            <span id="pom-chart-range">-- ~ --</span>
+            <button id="pom-chart-next">下一周</button>
+            <div class="chart-actions">
+              <button id="pom-clear-today" title="仅清空今天">清空今天</button>
+              <button id="pom-clear-week" title="清空当前视图周">清空本周</button>
+              <button id="pom-clear-all" title="清空所有历史">清空全部</button>
+            </div>
+          </div>
+          <canvas id="pom-chart" width="320" height="160" aria-label="按周（周一起点）双轴统计：时长与数量"></canvas>
+        </div>
+      </div>
+    </aside>
+
+    <div class="notepad-wrap">
+       <div class="notepad" role="region" aria-label="记事本">
+         <h2>记事本</h2>
+         <textarea id="memo" placeholder="在这里输入，每按一次回车生成一条待办"></textarea>
+         <div class="todo-list" id="todo-list" aria-live="polite"></div>
+       </div>
+     </div>
+
+    <!-- Outlook日历事件显示区域 -->
+    <div class="outlook-events" role="region" aria-label="当前日历事件">
+      <h3>今日事件</h3>
+      <div id="events-list" class="events-list" aria-live="polite"></div>
+      <div id="no-events" class="no-events">无当前事件</div>
+    </div>
+  </div>
+
+  <script>
+    // 检测并加载背景图片
+    function loadBackgroundImage() {
+      const backgroundElement = document.querySelector('.background');
+      if (!backgroundElement) return;
+      
+      // 检查常见的图片格式
+      const imageFormats = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+      const imagePromises = imageFormats.map(format => {
+        return new Promise((resolve) => {
+          const img = new Image();
+          const url = `backgrounds/Background.${format}`;
+          img.onload = () => resolve(url);
+          img.onerror = () => resolve(null);
+          img.src = url;
+        });
+      });
+      
+      Promise.all(imagePromises).then(results => {
+        // 查找第一个成功加载的图片
+        const foundImage = results.find(url => url !== null);
+        if (foundImage) {
+          // 设置背景图片，并调整透明度使其不影响文字可读性
+          backgroundElement.style.background = `
+            linear-gradient(rgba(30, 41, 59, 0.7), rgba(30, 41, 59, 0.7)),
+            url('${foundImage}')
+          `;
+          backgroundElement.style.backgroundSize = 'cover';
+          backgroundElement.style.backgroundPosition = 'center';
+          backgroundElement.style.backgroundRepeat = 'no-repeat';
+        }
+      });
+    }
+    
+    // 页面加载完成后尝试加载背景图片
+    window.addEventListener('DOMContentLoaded', loadBackgroundImage);
+    
+    function pad(n) { return String(n).padStart(2, '0'); }
+    function formatDate(d) {
+      const y = d.getFullYear();
+      const m = pad(d.getMonth()+1);
+      const day = pad(d.getDate());
+      const weekdays = ['星期日','星期一','星期二','星期三','星期四','星期五','星期六'];
+      const wk = weekdays[d.getDay()];
+      return `${y}-${m}-${day} ${wk}`;
+    }
+    function tick() {
+      const d = new Date();
+      const t = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+      const elTime = document.getElementById('now');
+      if (elTime) elTime.textContent = t;
+      const elDate = document.getElementById('now-date');
+      if (elDate) elDate.textContent = formatDate(d);
+    }
+    tick();
+    setInterval(tick, 1000);
+
+    // 待办：每行回车生成一条；打钩后隐藏；本地存储
+    const memoEl = document.getElementById('memo');
+    const listEl = document.getElementById('todo-list');
+    const STORAGE_KEY = 'todos';
+
+    let todos = [];
+
+    function saveTodos() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(todos));
+    }
+    function loadTodos() {
+      try {
+        todos = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      } catch {
+        todos = [];
+      }
+    }
+    function renderTodos() {
+      if (!listEl) return;
+      listEl.innerHTML = '';
+      for (const item of todos) {
+        const el = document.createElement('div');
+        el.className = 'todo-item' + (item.done ? ' done' : '');
+        el.dataset.id = String(item.id);
+
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = !!item.done;
+        checkbox.addEventListener('change', () => {
+          item.done = checkbox.checked;
+          saveTodos();
+          // 隐藏已打钩的项
+          if (item.done) {
+            el.classList.add('done');
+          } else {
+            el.classList.remove('done');
+          }
+        });
+
+        const text = document.createElement('div');
+        text.className = 'text';
+        text.textContent = item.text;
+
+        el.appendChild(checkbox);
+        el.appendChild(text);
+        listEl.appendChild(el);
+      }
+    }
+
+    function addTodosFromTextarea() {
+      if (!memoEl) return;
+      const raw = memoEl.value;
+      // 将除最后一行外的所有完整行转为待办
+      const lines = raw.split(/\r?\n/);
+      if (lines.length === 0) return;
+      const lastLine = lines[lines.length - 1];
+      const completedLines = lines.slice(0, -1);
+      const toAdd = completedLines
+        .map(s => s.trim())
+        .filter(s => s.length > 0);
+      if (toAdd.length > 0) {
+        const baseId = Date.now();
+        for (let i = 0; i < toAdd.length; i++) {
+          todos.push({ id: baseId + i, text: toAdd[i], done: false });
+        }
+        saveTodos();
+        renderTodos();
+      }
+      // 将文本框内容重置为最后一行（可能是空），以便继续输入下一条
+      memoEl.value = lastLine || '';
+    }
+
+    // 初始化
+    loadTodos();
+    renderTodos();
+
+    if (memoEl) {
+      // 在输入过程中检测换行并生成待办
+      memoEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          // 先阻止浏览器默认插入换行，再按我们的逻辑处理
+          e.preventDefault();
+          // 手动在末尾插入一个换行，保证当前行作为完成行被处理
+          memoEl.value = memoEl.value + '\n';
+          addTodosFromTextarea();
+        }
+      });
+      // 兼容粘贴等操作：当文本里出现换行时批量生成待办
+      memoEl.addEventListener('input', () => {
+        if (/\n/.test(memoEl.value)) {
+          addTodosFromTextarea();
+        }
+      });
+    }
+
+    // 倒数日逻辑
+    const CD_KEY = 'countdowns';
+    const cdTitleEl = document.getElementById('cd-title');
+    const cdDateEl = document.getElementById('cd-date');
+    const cdCategoryEl = document.getElementById('cd-category');
+    const cdCategoryFilterEl = document.getElementById('cd-category-filter');
+    const cdAddBtn = document.getElementById('cd-add');
+    const cdListEl = document.getElementById('cd-list');
+    let countdowns = [];
+    let currentCategoryFilter = '';
+    
+    // 编辑功能相关
+    const editModalEl = document.getElementById('edit-modal');
+    const editTitleEl = document.getElementById('edit-title');
+    const editDateEl = document.getElementById('edit-date');
+    const editCategoryEl = document.getElementById('edit-category');
+    const editSaveBtn = document.getElementById('edit-save');
+    const editCancelBtn = document.getElementById('edit-cancel');
+    let editingItemId = null;
+
+    function saveCountdowns() {
+      localStorage.setItem(CD_KEY, JSON.stringify(countdowns));
+    }
+    function loadCountdowns() {
+      try {
+        countdowns = JSON.parse(localStorage.getItem(CD_KEY) || '[]');
+      } catch {
+        countdowns = [];
+      }
+    }
+    function daysDiff(targetISO) {
+      const target = new Date(targetISO);
+      if (isNaN(target.getTime())) return null;
+      const now = new Date();
+      // 按天计算，忽略时分秒
+      const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+      const t0 = startOfDay(now);
+      const t1 = startOfDay(target);
+      const MS_PER_DAY = 24 * 60 * 60 * 1000;
+      const diff = Math.ceil((t1 - t0) / MS_PER_DAY);
+      return diff;
+    }
+    function formatCountdownText(item) {
+      const d = daysDiff(item.date);
+      if (d === null) return '日期无效';
+      if (d > 0) return `还有 ${d} 天`;
+      if (d === 0) return '就是今天';
+      return `已到期 ${Math.abs(d)} 天`;
+    }
+    function renderCountdowns() {
+      if (!cdListEl) return;
+      cdListEl.innerHTML = '';
+      // 过滤：只显示未到期（可选）且符合当前分类筛选
+      const source = countdowns.filter(c => {
+        // 检查分类
+        if (currentCategoryFilter && c.category !== currentCategoryFilter) {
+          return false;
+        }
+        // 检查是否未到期（如果启用筛选）
+        if (showOnlyUpcoming) {
+          const d = daysDiff(c.date);
+          return d !== null && d >= 0;
+        }
+        return true;
+      });
+      // 排序：未到期靠前、越近越靠前；已到期次之
+      const sorted = source.sort((a, b) => {
+        const da = daysDiff(a.date);
+        const db = daysDiff(b.date);
+        const key = (d) => {
+          if (d === null) return 1e9;        // 无效日期排最后
+          if (d < 0) return 5e8 + Math.abs(d); // 已到期排在未到期之后
+          return d;                           // 未到期按剩余天数升序
+        };
+        return key(da) - key(db);
+      });
+
+      // 添加分类样式
+      const styleElement = document.createElement('style');
+      styleElement.textContent = `
+        .cd-item .title {
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+        }
+        .cd-item .category {
+          font-size: 12px;
+          color: rgba(255,255,255,0.7);
+          opacity: 0.8;
+        }
+      `;
+      if (!document.getElementById('cd-category-styles')) {
+        styleElement.id = 'cd-category-styles';
+        document.head.appendChild(styleElement);
+      }
+
+      for (const item of sorted) {
+        const row = document.createElement('div');
+        row.className = 'cd-item';
+        row.dataset.id = String(item.id);
+
+        const titleContainer = document.createElement('div');
+        titleContainer.className = 'title';
+        
+        const titleEl = document.createElement('div');
+        titleEl.textContent = item.title;
+        
+        const categoryEl = document.createElement('div');
+        categoryEl.className = 'category';
+        categoryEl.textContent = item.category || '默认';
+        
+        titleContainer.appendChild(titleEl);
+        titleContainer.appendChild(categoryEl);
+
+        const daysEl = document.createElement('div');
+        daysEl.className = 'days';
+        daysEl.textContent = formatCountdownText(item);
+
+        const editBtn = document.createElement('button');
+        editBtn.className = 'edit';
+        editBtn.textContent = '编辑';
+        editBtn.addEventListener('click', () => {
+          openEditModal(item);
+        });
+
+        const removeBtn = document.createElement('button');
+        removeBtn.className = 'remove';
+        removeBtn.textContent = '删除';
+        removeBtn.addEventListener('click', () => {
+          countdowns = countdowns.filter(c => c.id !== item.id);
+          saveCountdowns();
+          renderCountdowns();
+        });
+
+        row.appendChild(titleContainer);
+        row.appendChild(daysEl);
+        row.appendChild(editBtn);
+        row.appendChild(removeBtn);
+        cdListEl.appendChild(row);
+      }
+    }
+
+    // 打开编辑模态框
+    function openEditModal(item) {
+      editingItemId = item.id;
+      editTitleEl.value = item.title;
+      editDateEl.value = item.date;
+      editCategoryEl.value = item.category || '默认';
+      editModalEl.classList.add('show');
+      // 聚焦到标题输入框
+      editTitleEl.focus();
+    }
+
+    // 关闭编辑模态框
+    function closeEditModal() {
+      editModalEl.classList.remove('show');
+      editingItemId = null;
+      // 清空输入框
+      editTitleEl.value = '';
+      editDateEl.value = '';
+      editCategoryEl.value = '默认';
+    }
+
+    // 保存编辑
+    function saveEdit() {
+      if (editingItemId === null) return;
+      
+      const title = editTitleEl.value.trim();
+      const dateStr = editDateEl.value;
+      const category = editCategoryEl.value || '默认';
+      
+      if (!title || !dateStr) return;
+      
+      // 更新条目
+      const index = countdowns.findIndex(c => c.id === editingItemId);
+      if (index !== -1) {
+        countdowns[index] = {
+          ...countdowns[index],
+          title,
+          date: dateStr,
+          category
+        };
+        saveCountdowns();
+        renderCountdowns();
+        closeEditModal();
+      }
+    }
+
+    // 编辑模态框事件监听
+    if (editSaveBtn) {
+      editSaveBtn.addEventListener('click', saveEdit);
+    }
+    
+    if (editCancelBtn) {
+      editCancelBtn.addEventListener('click', closeEditModal);
+    }
+    
+    // 按ESC键关闭模态框
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && editModalEl.classList.contains('show')) {
+        closeEditModal();
+      }
+    });
+    
+    // 点击模态框背景关闭
+    editModalEl.addEventListener('click', (e) => {
+      if (e.target === editModalEl) {
+        closeEditModal();
+      }
+    });
+    
+    // 按Enter键保存编辑
+    editTitleEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        saveEdit();
+      }
+    });
+    function refreshCountdownLabels() {
+      // 只更新文案，避免整列表重绘
+      if (!cdListEl) return;
+      const rows = cdListEl.querySelectorAll('.cd-item');
+      rows.forEach((row) => {
+        const id = Number(row.dataset.id);
+        const item = countdowns.find(c => c.id === id);
+        const daysEl = row.querySelector('.days');
+        if (item && daysEl) {
+          daysEl.textContent = formatCountdownText(item);
+        }
+      });
+    }
+
+    loadCountdowns();
+    // 读取“只显示未到期”开关状态
+    const CD_SHOW_UPCOMING_KEY = 'cd_show_only_upcoming';
+    let showOnlyUpcoming = false;
+    try {
+      showOnlyUpcoming = JSON.parse(localStorage.getItem(CD_SHOW_UPCOMING_KEY) || 'false');
+    } catch { showOnlyUpcoming = false; }
+    const onlyUpcomingEl = document.getElementById('cd-only-upcoming');
+    if (onlyUpcomingEl) {
+      onlyUpcomingEl.checked = !!showOnlyUpcoming;
+      onlyUpcomingEl.addEventListener('change', () => {
+        showOnlyUpcoming = onlyUpcomingEl.checked;
+        localStorage.setItem(CD_SHOW_UPCOMING_KEY, JSON.stringify(showOnlyUpcoming));
+        renderCountdowns();
+      });
+    }
+
+    renderCountdowns();
+    // 每分钟重新渲染，确保排序与文案更新
+    setInterval(renderCountdowns, 60 * 1000);
+
+    // 分类过滤事件
+    if (cdCategoryFilterEl) {
+      cdCategoryFilterEl.addEventListener('change', () => {
+        currentCategoryFilter = cdCategoryFilterEl.value;
+        renderCountdowns();
+      });
+    }
+
+    if (cdAddBtn) {
+      cdAddBtn.addEventListener('click', () => {
+        const title = (cdTitleEl?.value || '').trim();
+        const dateStr = cdDateEl?.value || '';
+        const category = (cdCategoryEl?.value || '').trim() || '默认';
+        if (!title || !dateStr) return;
+        const id = Date.now();
+        countdowns.push({ id, title, date: dateStr, category });
+        saveCountdowns();
+        renderCountdowns();
+        // 清空标题，保留日期和分类方便连加
+        if (cdTitleEl) cdTitleEl.value = '';
+      });
+    }
+
+    // 番茄钟逻辑
+    const POM_SETTINGS_KEY = 'pomodoro_settings';
+    const POM_COUNT_KEY = 'pomodoro_daily_count';
+    const POM_DAY_MINUTES_KEY = 'pomodoro_daily_minutes';
+    const POM_LAST_DATE_KEY = 'pomodoro_last_date';
+    const POM_HISTORY_KEY = 'pomodoro_history';
+
+    const pomMinutesEl = document.getElementById('pom-minutes');
+    const pomStartBtn = document.getElementById('pom-start');
+    const pomPauseBtn = document.getElementById('pom-pause');
+    const pomResetBtn = document.getElementById('pom-reset');
+    const pomFillEl = document.getElementById('pom-fill');
+    const pomRemainEl = document.getElementById('pom-remaining');
+    const pomPercentEl = document.getElementById('pom-percent');
+    const pomCountEl = document.getElementById('pom-count');
+    const pomIncBtn = document.getElementById('pom-inc');
+    const pomDayMinutesEl = document.getElementById('pom-day-minutes');
+    const pomChartEl = document.getElementById('pom-chart');
+    const pomChartPrev = document.getElementById('pom-chart-prev');
+    const pomChartNext = document.getElementById('pom-chart-next');
+    const pomChartRangeLabel = document.getElementById('pom-chart-range');
+    const pomClearTodayBtn = document.getElementById('pom-clear-today');
+    const pomClearWeekBtn = document.getElementById('pom-clear-week');
+    const pomClearAllBtn = document.getElementById('pom-clear-all');
+    let chartWeekOffset = 0; // 0为本周，-1为上周，依此类推
+
+    let pomTotalMs = 25 * 60 * 1000; // 默认 25 分钟
+    let pomRemainingMs = pomTotalMs;
+    let pomRunning = false;
+    let pomTimer = null;
+    let pomCount = 0;            // 今日完成数量
+    let pomDayMinutes = 0;       // 今日完成总时长（分钟）
+    let pomLastDate = '';
+    let pomHistory = {};         // { 'YYYY-MM-DD': { count, minutes } }
+
+    function getTodayStr() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth()+1).padStart(2,'0');
+      const day = String(d.getDate()).padStart(2,'0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function loadPomSettings() {
+      try {
+        const s = JSON.parse(localStorage.getItem(POM_SETTINGS_KEY) || '{}');
+        if (typeof s.totalMs === 'number' && s.totalMs > 0) {
+          pomTotalMs = s.totalMs;
+        }
+        if (typeof s.remainingMs === 'number' && s.remainingMs >= 0) {
+          pomRemainingMs = Math.min(s.remainingMs, pomTotalMs);
+        } else {
+          pomRemainingMs = pomTotalMs;
+        }
+        if (typeof s.running === 'boolean') pomRunning = s.running;
+      } catch { /* ignore */ }
+      try {
+        pomCount = Number(localStorage.getItem(POM_COUNT_KEY) || '0');
+        if (!Number.isFinite(pomCount) || pomCount < 0) pomCount = 0;
+      } catch { pomCount = 0; }
+      try {
+        pomDayMinutes = Number(localStorage.getItem(POM_DAY_MINUTES_KEY) || '0');
+        if (!Number.isFinite(pomDayMinutes) || pomDayMinutes < 0) pomDayMinutes = 0;
+      } catch { pomDayMinutes = 0; }
+      try {
+        pomLastDate = localStorage.getItem(POM_LAST_DATE_KEY) || '';
+      } catch { pomLastDate = ''; }
+      try {
+        pomHistory = JSON.parse(localStorage.getItem(POM_HISTORY_KEY) || '{}');
+        if (!pomHistory || typeof pomHistory !== 'object') pomHistory = {};
+      } catch { pomHistory = {}; }
+    }
+    function savePomSettings() {
+      localStorage.setItem(POM_SETTINGS_KEY, JSON.stringify({
+        totalMs: pomTotalMs,
+        remainingMs: pomRemainingMs,
+        running: pomRunning
+      }));
+      localStorage.setItem(POM_COUNT_KEY, String(pomCount));
+      localStorage.setItem(POM_DAY_MINUTES_KEY, String(pomDayMinutes));
+      localStorage.setItem(POM_LAST_DATE_KEY, getTodayStr());
+      localStorage.setItem(POM_HISTORY_KEY, JSON.stringify(pomHistory));
+    }
+
+    function formatMMSS(ms) {
+      const s = Math.max(0, Math.floor(ms / 1000));
+      const mm = String(Math.floor(s / 60)).padStart(2, '0');
+      const ss = String(s % 60).padStart(2, '0');
+      return `${mm}:${ss}`;
+    }
+
+    function ensureDailyState() {
+      const today = getTodayStr();
+      if (pomLastDate !== today) {
+        pomLastDate = today;
+        pomCount = 0;
+        pomDayMinutes = 0;
+        // 初始化今天的历史项
+        if (!pomHistory[today]) {
+          pomHistory[today] = { count: 0, minutes: 0 };
+        }
+        savePomSettings();
+        updatePomUI();
+      } else {
+        // 确保当天条目存在
+        if (!pomHistory[today]) {
+          pomHistory[today] = { count: 0, minutes: 0 };
+          savePomSettings();
+        }
+      }
+    }
+
+    function drawChartWeekly() {
+      // 包装函数，默认绘制当前周（可翻页）
+      drawChartWeek(chartWeekOffset);
+    }
+
+    function formatHM(mins) {
+      const h = Math.floor(mins / 60);
+      const m = Math.floor(mins % 60);
+      return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
+    }
+    function getMondayOfWeek(refDate) {
+      const d = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate());
+      const day = d.getDay(); // 0 周日, 1 周一, ...
+      const deltaToMon = (day + 6) % 7; // 周一为0
+      return new Date(d.getFullYear(), d.getMonth(), d.getDate() - deltaToMon);
+    }
+
+    function drawChartWeek(offsetWeeks = 0) {
+      if (!pomChartEl) return;
+      const ctx = pomChartEl.getContext('2d');
+      if (!ctx) return;
+      const W = pomChartEl.width;
+      const H = pomChartEl.height;
+      ctx.clearRect(0, 0, W, H);
+
+      // 计算本周（周一到周日）范围，允许offset翻页
+      const today = new Date();
+      const ref = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offsetWeeks * 7);
+      const monday = getMondayOfWeek(ref);
+      const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
+
+      // 范围文案：YYYY-MM-DD ~ YYYY-MM-DD
+      const toISO = (d) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+      const startISO = toISO(monday);
+      const endISO = toISO(sunday);
+      if (pomChartRangeLabel) pomChartRangeLabel.textContent = `${startISO} ~ ${endISO}`;
+      if (pomChartNext) pomChartNext.disabled = (chartWeekOffset >= 0); // 不允许翻到未来
+
+      // 数据与标签（日期）
+      const days = [];
+      const labels = [];
+      const minutesArr = [];
+      const countArr = [];
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+        const iso = toISO(d);
+        days.push(iso);
+        labels.push(`${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`);
+        const entry = pomHistory[iso];
+        minutesArr.push(entry ? Number(entry.minutes) || 0 : 0);
+        countArr.push(entry ? Number(entry.count) || 0 : 0);
+      }
+
+      const P = 28; // 内边距稍大以容纳双轴
+      const plotW = W - P * 2;
+      const plotH = H - P * 2;
+      const maxMinutes = Math.max(60, ...minutesArr);
+      const maxCount = Math.max(1, ...countArr);
+      const stepX = plotW / (labels.length - 1);
+
+      // 背景网格（按分钟轴刻度画4条）
+      ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+      ctx.lineWidth = 1;
+      for (let g = 0; g <= 3; g++) {
+        const y = P + (plotH * g) / 3;
+        ctx.beginPath();
+        ctx.moveTo(P, y);
+        ctx.lineTo(W - P, y);
+        ctx.stroke();
+      }
+
+      // 左轴刻度（分钟，hh:mm）
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.font = '12px system-ui, -apple-system, Segoe UI, Arial';
+      ctx.textAlign = 'right';
+      for (let g = 0; g <= 3; g++) {
+        const val = (maxMinutes * g) / 3;
+        const y = P + plotH - (val / maxMinutes) * plotH;
+        ctx.fillText(formatHM(val), P - 6, y + 4);
+      }
+
+      // 右轴刻度（数量）
+      ctx.textAlign = 'left';
+      for (let g = 0; g <= 3; g++) {
+        const val = Math.round((maxCount * g) / 3);
+        const y = P + plotH - (val / maxCount) * plotH;
+        ctx.fillText(String(val), W - P + 6, y + 4);
+      }
+
+      // 折线1：分钟（蓝）
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#60a5fa';
+      ctx.beginPath();
+      minutesArr.forEach((val, idx) => {
+        const x = P + stepX * idx;
+        const y = P + plotH - (val / maxMinutes) * plotH;
+        if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+      ctx.fillStyle = '#60a5fa';
+      minutesArr.forEach((val, idx) => {
+        const x = P + stepX * idx;
+        const y = P + plotH - (val / maxMinutes) * plotH;
+        ctx.beginPath();
+        ctx.arc(x, y, 3, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // 折线2：数量（橙）
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#f59e0b';
+      ctx.beginPath();
+      countArr.forEach((val, idx) => {
+        const x = P + stepX * idx;
+        const y = P + plotH - (val / maxCount) * plotH;
+        if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+      ctx.fillStyle = '#f59e0b';
+      countArr.forEach((val, idx) => {
+        const x = P + stepX * idx;
+        const y = P + plotH - (val / maxCount) * plotH;
+        ctx.beginPath();
+        ctx.arc(x, y, 3, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // X轴标签（日期）
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.font = '12px system-ui, -apple-system, Segoe UI, Arial';
+      labels.forEach((lab, idx) => {
+        const x = P + stepX * idx;
+        const y = H - 6;
+        ctx.textAlign = idx === 0 ? 'left' : (idx === labels.length - 1 ? 'right' : 'center');
+        ctx.fillText(lab, x, y);
+      });
+
+      // 图例
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#60a5fa';
+      ctx.fillText(`时长(hh:mm)`, P, P - 8);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillText(`数量(次)`, P + 110, P - 8);
+    }
+
+    // 根据容器与DPR自适应画布像素尺寸，避免高DPI模糊
+    function resizeChartCanvas() {
+      if (!pomChartEl) return;
+      const dpr = Math.max(1, Math.floor(window.devicePixelRatio || 1));
+      const rect = pomChartEl.getBoundingClientRect();
+      const w = Math.max(280, Math.floor(rect.width * dpr));
+      const h = Math.floor(160 * dpr);
+      if (pomChartEl.width !== w || pomChartEl.height !== h) {
+        pomChartEl.width = w;
+        pomChartEl.height = h;
+      }
+      drawChartWeek(chartWeekOffset);
+    }
+
+    function updatePomUI() {
+      const remainingPct = pomTotalMs > 0 ? Math.round((pomRemainingMs / pomTotalMs) * 100) : 100;
+      const progressPct = 100 - remainingPct; // 从下到上填充显示进度
+      if (pomFillEl) pomFillEl.style.height = `${progressPct}%`;
+      if (pomRemainEl) pomRemainEl.textContent = `剩余 ${formatMMSS(pomRemainingMs)}`;
+      if (pomPercentEl) pomPercentEl.textContent = `剩余 ${remainingPct}%`;
+      if (pomMinutesEl) pomMinutesEl.value = Math.round(pomTotalMs / 60000);
+      if (pomCountEl) pomCountEl.textContent = String(pomCount);
+      if (pomDayMinutesEl) pomDayMinutesEl.textContent = String(Math.round(pomDayMinutes));
+    }
+
+    function recordCompletion(minutesAdded) {
+      // 跨日检测，保证计数与时长按天统计
+      ensureDailyState();
+      const today = getTodayStr();
+      pomCount += 1;
+      pomDayMinutes += minutesAdded;
+      const entry = pomHistory[today] || { count: 0, minutes: 0 };
+      entry.count += 1;
+      entry.minutes += minutesAdded;
+      pomHistory[today] = entry;
+      savePomSettings();
+      updatePomUI();
+      drawChartWeekly();
+    }
+
+    function startPom() {
+      if (pomRunning) return;
+      pomRunning = true;
+      clearInterval(pomTimer);
+      pomTimer = setInterval(() => {
+        pomRemainingMs -= 1000;
+        if (pomRemainingMs <= 0) {
+          pomRemainingMs = 0;
+          updatePomUI();
+          clearInterval(pomTimer);
+          pomRunning = false;
+          // 计满：自动+1，并累计今天总时长
+          recordCompletion(Math.round(pomTotalMs / 60000));
+          // 可选：简单提示
+          try { new AudioContext(); } catch {}
+        } else {
+          updatePomUI();
+          savePomSettings();
+        }
+      }, 1000);
+      savePomSettings();
+      updatePomUI();
+    }
+    function pausePom() {
+      if (!pomRunning) return;
+      pomRunning = false;
+      clearInterval(pomTimer);
+      pomTimer = null;
+      savePomSettings();
+      updatePomUI();
+    }
+    function resetPom() {
+      clearInterval(pomTimer);
+      pomTimer = null;
+      pomRunning = false;
+      pomRemainingMs = pomTotalMs;
+      savePomSettings();
+      updatePomUI();
+    }
+
+    // 初始化
+    loadPomSettings();
+    ensureDailyState();
+    updatePomUI();
+    resizeChartCanvas();
+
+    if (pomMinutesEl) {
+      pomMinutesEl.addEventListener('change', () => {
+        const m = Math.max(1, Math.min(180, Math.floor(Number(pomMinutesEl.value) || 25)));
+        pomTotalMs = m * 60 * 1000;
+        // 若当前剩余时间超过新总时长，则同步为新总时长
+        pomRemainingMs = Math.min(pomRemainingMs, pomTotalMs);
+        savePomSettings();
+        updatePomUI();
+      });
+    }
+    if (pomStartBtn) pomStartBtn.addEventListener('click', startPom);
+    if (pomPauseBtn) pomPauseBtn.addEventListener('click', pausePom);
+    if (pomResetBtn) pomResetBtn.addEventListener('click', resetPom);
+    if (pomIncBtn) pomIncBtn.addEventListener('click', () => {
+      // 手动计一次：同时累计今日总时长（按当前设定分钟数）
+      recordCompletion(Math.round(pomTotalMs / 60000));
+    });
+    function clearToday() {
+      const today = getTodayStr();
+      pomCount = 0;
+      pomDayMinutes = 0;
+      pomHistory[today] = { count: 0, minutes: 0 };
+      savePomSettings();
+      updatePomUI();
+      drawChartWeek(chartWeekOffset);
+    }
+    function clearWeek(offsetWeeks = chartWeekOffset) {
+      const today = new Date();
+      const ref = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offsetWeeks * 7);
+      const monday = getMondayOfWeek(ref);
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+        const iso = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+        pomHistory[iso] = { count: 0, minutes: 0 };
+      }
+      // 若清的是包含今天的周，同步归零今日计数与时长
+      if (offsetWeeks === 0) {
+        pomCount = 0;
+        pomDayMinutes = 0;
+      }
+      savePomSettings();
+      updatePomUI();
+      drawChartWeek(chartWeekOffset);
+    }
+    function clearAll() {
+      pomHistory = {};
+      pomCount = 0;
+      pomDayMinutes = 0;
+      savePomSettings();
+      updatePomUI();
+      drawChartWeek(chartWeekOffset);
+    }
+
+    if (pomChartPrev) pomChartPrev.addEventListener('click', () => {
+      chartWeekOffset -= 1;
+      drawChartWeek(chartWeekOffset);
+    });
+    if (pomChartNext) pomChartNext.addEventListener('click', () => {
+      chartWeekOffset = Math.min(0, chartWeekOffset + 1);
+      drawChartWeek(chartWeekOffset);
+    });
+    if (pomClearTodayBtn) pomClearTodayBtn.addEventListener('click', () => {
+      const ok = typeof confirm === 'function' ? confirm('确认仅清空今天的完成数据？') : true;
+      if (ok) clearToday();
+    });
+    if (pomClearWeekBtn) pomClearWeekBtn.addEventListener('click', () => {
+      const ok = typeof confirm === 'function' ? confirm('确认清空当前视图周（周一至周日）的完成数据？') : true;
+      if (ok) clearWeek(chartWeekOffset);
+    });
+    if (pomClearAllBtn) pomClearAllBtn.addEventListener('click', () => {
+      const ok = typeof confirm === 'function' ? confirm('确认清空所有历史完成数据（含今天）？此操作不可恢复。') : true;
+      if (ok) clearAll();
+    });
+
+    // 跨日定时检查：每分钟触发一次，遇到新一天自动归零
+    setInterval(() => {
+      ensureDailyState();
+      resizeChartCanvas();
+    }, 60 * 1000);
+
+    // 自适应：窗口大小变化时重设画布并重绘
+    window.addEventListener('resize', () => {
+      resizeChartCanvas();
+    });
+
+    // 若标记为运行中，恢复计时（防止刷新中断）
+    if (pomRunning) startPom();
+
+    // Outlook日历事件功能
+    (function() {
+      const eventsListEl = document.getElementById('events-list');
+      const noEventsEl = document.getElementById('no-events');
+      const outlookEventsEl = document.querySelector('.outlook-events');
+      const STORAGE_KEY = 'outlook_events_last_sync';
+      const MOCK_EVENTS_KEY = 'outlook_mock_events';
+      
+      // 检查元素是否存在
+      if (!eventsListEl || !noEventsEl || !outlookEventsEl) {
+        return;
+      }
+
+      // 格式化时间
+      function formatTime(date) {
+        const hours = String(date.getHours()).padStart(2, '0');
+        const minutes = String(date.getMinutes()).padStart(2, '0');
+        return `${hours}:${minutes}`;
+      }
+
+      // 渲染事件列表
+      function renderEvents(events) {
+        eventsListEl.innerHTML = '';
+        
+        if (events.length === 0) {
+          outlookEventsEl.classList.remove('has-events');
+          noEventsEl.textContent = '无当前事件';
+          return;
+        }
+
+        outlookEventsEl.classList.add('has-events');
+        
+        // 按时间排序
+        const sortedEvents = events.sort((a, b) => new Date(a.start) - new Date(b.start));
+        
+        sortedEvents.forEach(event => {
+          const eventEl = document.createElement('div');
+          eventEl.className = 'event-item';
+          
+          const start = new Date(event.start);
+          const end = new Date(event.end);
+          
+          let timeText = formatTime(start);
+          if (end) {
+            timeText += ` - ${formatTime(end)}`;
+          }
+          
+          // 检查是否是当前事件
+          const now = new Date();
+          const isCurrent = now >= start && now <= end;
+          if (isCurrent) {
+            eventEl.style.borderLeftColor = '#10b981'; // 当前事件使用绿色
+          }
+          
+          eventEl.innerHTML = `
+            <div class="event-time">${timeText}</div>
+            <div class="event-title">${event.title || '无标题'}</div>
+            ${event.location ? `<div class="event-location">${event.location}</div>` : ''}
+          `;
+          
+          eventsListEl.appendChild(eventEl);
+        });
+      }
+
+      // 获取模拟的Outlook事件（用于演示）
+      function getMockOutlookEvents() {
+        // 尝试从localStorage获取保存的模拟事件
+        let mockEvents = [];
+        try {
+          const saved = localStorage.getItem(MOCK_EVENTS_KEY);
+          if (saved) {
+            mockEvents = JSON.parse(saved);
+          }
+        } catch (e) {
+          console.error('Failed to load mock events:', e);
+        }
+        
+        // 如果没有保存的事件或事件已过期（超过24小时），生成新的
+        const lastSync = localStorage.getItem(STORAGE_KEY);
+        const now = Date.now();
+        const ONE_DAY = 24 * 60 * 60 * 1000;
+        
+        if (!mockEvents.length || !lastSync || (now - parseInt(lastSync)) > ONE_DAY) {
+          const today = new Date();
+          const baseHour = today.getHours();
+          
+          // 生成今天的模拟事件
+          mockEvents = [
+            {
+              id: '1',
+              title: '团队周会',
+              start: new Date(today.getFullYear(), today.getMonth(), today.getDate(), baseHour + 1, 0).toISOString(),
+              end: new Date(today.getFullYear(), today.getMonth(), today.getDate(), baseHour + 2, 0).toISOString(),
+              location: '线上会议室'
+            },
+            {
+              id: '2',
+              title: '项目进度汇报',
+              start: new Date(today.getFullYear(), today.getMonth(), today.getDate(), baseHour + 3, 30).toISOString(),
+              end: new Date(today.getFullYear(), today.getMonth(), today.getDate(), baseHour + 4, 30).toISOString(),
+              location: '3楼会议室'
+            },
+            {
+              id: '3',
+              title: '代码评审',
+              start: new Date(today.getFullYear(), today.getMonth(), today.getDate(), baseHour + 5, 0).toISOString(),
+              end: new Date(today.getFullYear(), today.getMonth(), today.getDate(), baseHour + 6, 0).toISOString(),
+              location: '线上'
+            }
+          ];
+          
+          // 保存模拟事件和同步时间
+          try {
+            localStorage.setItem(MOCK_EVENTS_KEY, JSON.stringify(mockEvents));
+            localStorage.setItem(STORAGE_KEY, now.toString());
+          } catch (e) {
+            console.error('Failed to save mock events:', e);
+          }
+        }
+        
+        // 过滤出今天的事件
+        const todayStart = new Date();
+        todayStart.setHours(0, 0, 0, 0);
+        const todayEnd = new Date();
+        todayEnd.setHours(23, 59, 59, 999);
+        
+        return mockEvents.filter(event => {
+          const eventDate = new Date(event.start);
+          return eventDate >= todayStart && eventDate <= todayEnd;
+        });
+      }
+
+      // 模拟从Outlook API获取事件的函数
+      async function fetchOutlookEvents() {
+        try {
+          // 这里将来可以替换为真实的Outlook API调用
+          // 注意：实际的Outlook API调用需要OAuth授权，这里只是示例框架
+          /*
+          const token = await getOAuthToken();
+          const response = await fetch('https://graph.microsoft.com/v1.0/me/calendarview?startDateTime=' + encodeURIComponent(todayStart.toISOString()) + '&endDateTime=' + encodeURIComponent(todayEnd.toISOString()), {
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Content-Type': 'application/json'
+            }
+          });
+          const data = await response.json();
+          return data.value.map(event => ({
+            id: event.id,
+            title: event.subject,
+            start: event.start.dateTime,
+            end: event.end.dateTime,
+            location: event.location.displayName
+          }));
+          */
+          
+          // 使用模拟数据
+          return getMockOutlookEvents();
+        } catch (error) {
+          console.error('Failed to fetch Outlook events:', error);
+          // 出错时仍然返回模拟数据，确保界面正常显示
+          return getMockOutlookEvents();
+        }
+      }
+
+      // 更新事件显示
+      async function updateEvents() {
+        outlookEventsEl.classList.add('loading');
+        noEventsEl.textContent = '加载中...';
+        
+        try {
+          const events = await fetchOutlookEvents();
+          renderEvents(events);
+        } finally {
+          outlookEventsEl.classList.remove('loading');
+        }
+      }
+
+      // 初始化
+      updateEvents();
+      
+      // 每5分钟自动刷新一次
+      setInterval(updateEvents, 5 * 60 * 1000);
+      
+      // 允许用户手动刷新（点击标题）
+      const titleEl = outlookEventsEl.querySelector('h3');
+      if (titleEl) {
+        titleEl.style.cursor = 'pointer';
+        titleEl.title = '点击刷新事件';
+        titleEl.addEventListener('click', updateEvents);
+      }
+    })();
+  </script>
+</body>
+</html>
